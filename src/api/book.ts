@@ -1,6 +1,6 @@
-import { apiClient } from './config';
+import { apiClient } from "./config";
 
-interface Word {
+export interface Word {
   word: string;
   translated: string;
 }
@@ -23,51 +23,66 @@ interface GetBookResponse {
   }[];
 }
 
-interface BookListItem {
+export interface BookListItem {
   bookId: string;
   bookName: string;
+  wordCount?: number;
 }
 
 export const createBook = async (
   token: string,
   userId: number,
   bookName: string,
-  words: Word[]
+  words: Word[],
 ): Promise<CreateBookResponse> => {
   try {
-    return await apiClient.post('/book', {
-      userId,
-      bookName,
-      words,
-    } as CreateBookRequest, token);
+    return await apiClient.post(
+      "/book",
+      {
+        userId,
+        bookName,
+        words,
+      } as CreateBookRequest,
+      token,
+    );
   } catch (error) {
-    if (error instanceof Error && error.message.includes('400')) {
+    if (error instanceof Error && error.message.includes("400")) {
       throw new Error("不正な入力があります");
     }
-    throw new Error('単語帳の作成に失敗しました');
+    throw new Error("単語帳の作成に失敗しました");
   }
 };
 
-export const getBook = async (token: string, bookId: string): Promise<GetBookResponse> => {
+export const getBook = async (
+  token: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<GetBookResponse> => {
   try {
-    return await apiClient.get(`/book?bookId=${bookId}`, token);
+    return await apiClient.get(`/book?bookId=${bookId}`, token, signal);
   } catch (error) {
-    throw new Error('単語帳の取得に失敗しました');
+    throw new Error("単語帳の取得に失敗しました");
   }
 };
 
-export const getBookList = async (token: string): Promise<BookListItem[]> => {
+export const getBookList = async (
+  token: string,
+): Promise<BookListItem[] | null> => {
   try {
-    return await apiClient.get('/book-list', token);
+    return await apiClient.get("/book-list", token);
   } catch (error) {
-    throw new Error('単語帳一覧の取得に失敗しました');
+    throw new Error("単語帳一覧の取得に失敗しました");
   }
 };
 
-export const deleteBook = async (token: string, bookId: number): Promise<void> => {
+export const deleteBook = async (
+  token: string,
+  bookId: number,
+  isCurrent?: () => boolean,
+): Promise<void> => {
   try {
-    await apiClient.delete('/book-delete', { bookId }, token);
+    await apiClient.delete("/book-delete", { bookId }, token, isCurrent);
   } catch (error) {
-    throw new Error('単語帳の削除に失敗しました');
+    throw new Error("単語帳の削除に失敗しました");
   }
 };

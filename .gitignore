@@ -27,3 +27,6 @@ dist-ssr
 
 *tsbuildinfo
 .claude/
+coverage/
+playwright-report/
+test-results/

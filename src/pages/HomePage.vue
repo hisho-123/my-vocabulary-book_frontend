@@ -1,106 +1,86 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import { page, common } from '@/term';
-import Button from '@/components/Button/index.vue';
-import { checkHomeAuth } from '@/api/home';
-
+import { onMounted } from "vue";
+import { useRouter } from "vue-router";
+import { checkHomeAuth } from "@/api/home";
+import { useBooksStore } from "@/stores/books";
+import { useNotificationStore } from "@/stores/notification";
 const router = useRouter();
-
-// 認証チェック処理
+const books = useBooksStore();
 onMounted(async () => {
+  const token = localStorage.getItem("token");
+  if (!token) {
+    await router.push("/unauthorized");
+    return;
+  }
   try {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/unauthorized');
-      return;
-    }
-    // バックエンドで認証確認
     const status = await checkHomeAuth(token);
-    if (status === 401) {
-      router.push('/unauthorized');
-    } else if (status !== 200) {
-      console.error('認証チェックに失敗しました:', status);
-    }
-  } catch (error) {
-    console.error('認証チェックに失敗しました:', error);
+    if (status === 401) await router.push("/unauthorized");
+    else if (status === 403) await router.push("/forbidden");
+    else if (status !== 200)
+      useNotificationStore().showError("認証チェックに失敗しました。");
+    else await books.refresh();
+  } catch {
+    useNotificationStore().showError("認証チェックに失敗しました。");
   }
 });
-
-const navigateToReview = () => {
-  // TODO: 復習する単語帳のIDを取得
-  const reviewBookId = 1;
-  router.push(`/book/${reviewBookId}`);
-};
-
-const navigateToEdit = () => {
-  router.push('/list/1');
-};
-
-const navigateToCreate = () => {
-  router.push('/create');
-};
 </script>
-
 <template>
-  <v-container>
-    <v-row>
-      <v-col cols="12" md="6">
-        <v-card class="mb-4">
-          <v-card-title>{{ page.home.review.title }}</v-card-title>
-          <v-card-text>
-            <p>{{ page.home.review.description }}</p>
-          </v-card-text>
-          <v-card-actions>
-            <Button
-              color="primary"
-              :content="common.buttons.startReview"
-              :disabled=true
-              @firstClick="navigateToReview"
-            />
-          </v-card-actions>
-        </v-card>
-      </v-col>
-      <v-col cols="12" md="6">
-        <v-card>
-          <v-card-title>{{ page.home.edit.title }}</v-card-title>
-          <v-card-text>
-            <p>{{ page.home.edit.description }}</p>
-          </v-card-text>
-          <v-card-actions>
-            <Button
-              color="primary"
-              :content="common.buttons.startEdit"
-              :disabled=true
-              @firstClick="navigateToEdit"
-            />
-          </v-card-actions>
-        </v-card>
-      </v-col>
-    </v-row>
-    <v-row>
-      <v-col cols="12">
-       <div class="text-center mt-4">
-          <Button
-            color="primary"
-            size="large"
-            :content="page.create.title"
-            @firstClick="navigateToCreate"
-          />
-        </div>
-      </v-col>
-    </v-row>
-  </v-container>
+  <section aria-labelledby="home-title">
+    <div class="page-heading">
+      <div>
+        <h1 id="home-title" tabindex="-1">ホーム</h1>
+        <p class="muted">自分の単語帳を開いて、単語と翻訳を確認できます。</p>
+      </div>
+      <router-link class="button primary" to="/create"
+        ><span aria-hidden="true">＋</span> 単語帳を作成する</router-link
+      >
+    </div>
+    <section class="library" aria-labelledby="library-title">
+      <div class="section-heading">
+        <h2 id="library-title">単語帳</h2>
+        <span class="muted">{{ books.books.length }} 件</span>
+      </div>
+      <div class="book-grid">
+        <router-link
+          v-for="(book, index) in books.books"
+          :key="book.bookId"
+          class="book-tile"
+          :class="`tone-${index % 3}`"
+          :to="`/book/${book.bookId}`"
+        >
+          <div class="tile-cover" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="tile-info">
+            <div>
+              <strong>{{ book.bookName }}</strong
+              ><small v-if="book.wordCount !== undefined"
+                >{{ book.wordCount }} 語</small
+              >
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </router-link>
+      </div>
+      <p v-if="!books.loading && !books.books.length" class="empty-message">
+        単語帳はまだありません。
+      </p>
+    </section>
+    <div class="home-actions">
+      <section class="option-panel" aria-labelledby="review-title">
+        <h2 id="review-title">復習する</h2>
+        <p>復習のタイミングに合わせて単語を確認します。</p>
+        <button class="button secondary" type="button" disabled>
+          復習を始める
+        </button>
+      </section>
+      <section class="option-panel" aria-labelledby="edit-title">
+        <h2 id="edit-title">単語帳を編集</h2>
+        <p>保存済みの単語帳の名前や単語を変更します。</p>
+        <button class="button secondary" type="button" disabled>
+          編集を始める
+        </button>
+      </section>
+    </div>
+  </section>
 </template>
-
-<style scoped>
-.v-card {
-  cursor: pointer;
-  transition: transform 0.2s;
-  background-color: gray;
-}
-
-.v-card:hover {
-  transform: translateY(-4px);
-}
-</style> 
