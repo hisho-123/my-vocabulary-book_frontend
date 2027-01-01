@@ -1,158 +1,176 @@
 <script setup lang="ts">
-import { ref, onMounted, watchEffect } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import WordCard from '@/components/WordCard/index.vue';
-import Button from '@/components/Button/index.vue';
-import { getBook, deleteBook as deleteBookApi } from '@/api/book';
-import { common } from '@/term';
-
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { getBook, deleteBook, type Word } from "@/api/book";
+import { useBooksStore } from "@/stores/books";
+import Modal from "@/components/Modal/index.vue";
 const route = useRoute();
 const router = useRouter();
-const bookId = ref(Number(route.params.id));
-const bookName = ref('');
-
-interface Word {
-  word: string;
-  translated: string;
-}
-
+const books = useBooksStore();
+const bookName = ref("");
 const words = ref<Word[]>([]);
-const currentIndex = ref(0);
-const currentWord = ref<Word | null>(null);
-const showTranslation = ref(false);
-const showDeleteDialog = ref(false);
-
-const nextWord = () => {
-  if (currentIndex.value < words.value.length - 1) {
-    currentIndex.value++;
-    currentWord.value = words.value[currentIndex.value];
-    showTranslation.value = false;
-  }
-};
-
-const previousWord = () => {
-  if (currentIndex.value > 0) {
-    currentIndex.value--;
-    currentWord.value = words.value[currentIndex.value];
-    showTranslation.value = false;
-  }
-};
-
-const deleteBook = async () => {
-  try {
-    const token = localStorage.getItem('token');
+const index = ref(0);
+const translation = ref(false);
+const confirm = ref(false);
+const busy = ref(false);
+const loaded = ref(false);
+const error = ref("");
+const current = computed(() => words.value[index.value]);
+let request = 0;
+watch(
+  () => route.params.id,
+  async (id, _, onCleanup) => {
+    const active = ++request;
+    const controller = new AbortController();
+    // 同一コンポーネント内の切替でも、古い取得結果とカードの表裏を持ち越さない。
+    onCleanup(() => {
+      request++;
+      controller.abort();
+    });
+    words.value = [];
+    bookName.value = "";
+    index.value = 0;
+    translation.value = false;
+    confirm.value = false;
+    loaded.value = false;
+    error.value = "";
+    const token = localStorage.getItem("token");
     if (!token) {
-      router.push('/login');
+      await router.push("/login");
       return;
     }
-    await deleteBookApi(token, bookId.value);
-    router.push('/home');
-  } catch (error) {
-    console.error('単語帳の削除に失敗しました:', error);
-  }
+    try {
+      const result = await getBook(token, String(id), controller.signal);
+      if (active !== request) return;
+      bookName.value = result.bookName;
+      words.value = result.words ?? [];
+      loaded.value = true;
+    } catch (e) {
+      if (active === request)
+        error.value =
+          e instanceof Error ? e.message : "単語帳の取得に失敗しました";
+    }
+  },
+  { immediate: true },
+);
+const move = (amount: number) => {
+  const next = index.value + amount;
+  if (next < 0 || next >= words.value.length) return;
+  index.value = next;
+  translation.value = false;
 };
-
-const fetchBookData = async () => {
+const remove = async () => {
+  if (busy.value) return;
+  const token = localStorage.getItem("token");
+  if (!token) {
+    await router.push("/login");
+    return;
+  }
+  // 削除対象は送信時点に固定し、履歴移動後の別画面へ結果を持ち越さない。
+  const bookId = String(route.params.id);
+  const context = request;
+  const isCurrent = () =>
+    context === request && localStorage.getItem("token") === token;
+  busy.value = true;
+  error.value = "";
   try {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/login');
-      return;
+    await deleteBook(token, Number(bookId), isCurrent);
+    if (localStorage.getItem("token") === token) books.remove(bookId);
+    if (isCurrent()) {
+      confirm.value = false;
+      await router.push("/home");
     }
-    const response = await getBook(token, bookId.value.toString());
-    bookName.value = response.bookName;
-    words.value = response.words;
-    if (words.value.length > 0) {
-      currentWord.value = words.value[0];
-    }
-  } catch (error) {
-    console.error('単語の取得に失敗しました:', error);
+  } catch (e) {
+    if (isCurrent())
+      error.value =
+        e instanceof Error ? e.message : "単語帳の削除に失敗しました";
+  } finally {
+    busy.value = false;
   }
 };
-
-watchEffect(() => {
-  const newBookId = Number(route.params.id);
-  if (newBookId !== bookId.value) {
-    bookId.value = newBookId;
-    fetchBookData();
-  }
-});
-
-onMounted(fetchBookData);
 </script>
-
 <template>
-  <v-container>
-    <v-row>
-      <v-col cols="12">
-        <div class="d-flex justify-space-between align-center mb-4">
-          <h1 class="text-h4">{{ bookName }}</h1>
-          <Button
-            color="primary"
-            :content="common.buttons.delete"
-            @firstClick="showDeleteDialog = true"
-          />
-        </div>
-      </v-col>
-    </v-row>
-    <v-row>
-      <v-col cols="12">
-        <WordCard
-          v-if="currentWord"
-          :word="currentWord.word || ''"
-          :translation="currentWord.translated || ''"
-          :showTranslation="showTranslation"
-          @update:showTranslation="showTranslation = $event"
-        />
-      </v-col>
-    </v-row>
-    <v-row class="mt-4">
-      <v-col cols="12" class="d-flex justify-center">
-        <Button
-          color="primary"
-          content=""
-          :disabled="currentIndex === words.length - 1"
-          icon="mdi-chevron-right"
-          :secondBtn="true"
-          secondBtnContent=""
-          secondBtnColor="primary"
-          :secondBtnDisabled="currentIndex === 0"
-          secondBtnIcon="mdi-chevron-left"
-          @firstClick="nextWord"
-          @secondClick="previousWord"
-        />
-      </v-col>
-    </v-row>
-    <v-row>
-      <v-col cols="12" class="text-center">
-        <span class="text-body-2">
-          {{ currentIndex + 1 }} / {{ words.length }}
-        </span>
-      </v-col>
-    </v-row>
-  </v-container>
-
-  <v-dialog v-model="showDeleteDialog" max-width="400">
-    <v-card>
-      <v-card-title>{{ bookName }}</v-card-title>
-      <v-card-text>
-        {{ common.messages.deleteBookConfirm }}
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <Button
-          color="primary"
-          :content="common.buttons.delete"
-          secondBtn
-          secondBtnColor="red"
-          :secondBtnContent="common.buttons.cancel"
-          @firstClick="deleteBook"
-          @secondClick="showDeleteDialog = false"
-        />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <section aria-labelledby="book-title">
+    <router-link class="back-link" to="/home">← ホーム</router-link>
+    <div class="page-heading">
+      <h1 id="book-title" tabindex="-1">{{ bookName || "単語帳" }}</h1>
+      <button
+        class="button danger-outline"
+        type="button"
+        :disabled="!loaded || busy"
+        @click="
+          error = '';
+          confirm = true;
+        "
+      >
+        削除
+      </button>
+    </div>
+    <p v-if="error && !confirm" class="form-error" role="alert">{{ error }}</p>
+    <div v-if="current" class="study">
+      <button
+        class="flashcard"
+        :class="{ 'is-translation': translation }"
+        type="button"
+        @click="translation = !translation"
+      >
+        <span class="card-label">{{ translation ? "翻訳" : "単語" }}</span>
+        <strong class="card-word">{{
+          translation ? current.translated : current.word
+        }}</strong>
+        <span class="card-hint">{{
+          translation ? "押して単語を表示" : "押して翻訳を表示"
+        }}</span>
+      </button>
+      <nav class="study-controls" aria-label="カードの移動">
+        <button
+          class="button secondary"
+          type="button"
+          :disabled="index === 0"
+          @click="move(-1)"
+        >
+          ← 前へ
+        </button>
+        <p class="position" aria-live="polite">
+          {{ index + 1 }} / {{ words.length }}
+        </p>
+        <button
+          class="button secondary"
+          type="button"
+          :disabled="index === words.length - 1"
+          @click="move(1)"
+        >
+          次へ →
+        </button>
+      </nav>
+    </div>
+  </section>
+  <Modal
+    v-model="confirm"
+    title-id="delete-title"
+    description-id="delete-description"
+    :prevent-close="busy"
+  >
+    <h2 id="delete-title">{{ bookName }}を削除しますか？</h2>
+    <p id="delete-description">この単語帳に含まれる単語も削除されます。</p>
+    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <div class="form-actions">
+      <button
+        class="button secondary"
+        type="button"
+        autofocus
+        :disabled="busy"
+        @click="confirm = false"
+      >
+        キャンセル</button
+      ><button
+        class="button danger"
+        type="button"
+        :disabled="busy"
+        @click="remove"
+      >
+        削除
+      </button>
+    </div>
+  </Modal>
 </template>
-
-<style scoped>
-</style> 

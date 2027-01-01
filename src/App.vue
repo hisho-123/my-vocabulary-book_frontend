@@ -1,152 +1,77 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { useRoute } from "vue-router";
 import Sidebar from "@/navigation/Sidebar.vue";
 import Header from "@/navigation/Header.vue";
-import { useUserStore } from '@/stores/user';
-import { useNotificationStore } from '@/stores/notification';
-
+import { useUserStore } from "@/stores/user";
+import { useNotificationStore } from "@/stores/notification";
+import { useBooksStore } from "@/stores/books";
 const route = useRoute();
-const shouldHideLayout = computed(() => route.meta.hideLayout === true);
-const isSidebarOpen = ref(true);
-const userStore = useUserStore();
-const notificationStore = useNotificationStore();
-
-const getSnackbarColor = (type: string) => {
-  switch (type) {
-    case 'error': return 'error';
-    case 'success': return 'success';
-    case 'info': return 'info';
-    case 'warning': return 'warning';
-    default: return 'info';
-  }
+const standalone = computed(() => route.meta.hideLayout === true);
+const smallScreen = window.matchMedia("(max-width: 510px)");
+const sidebarOpen = ref(!smallScreen.matches);
+const user = useUserStore();
+const books = useBooksStore();
+const notification = useNotificationStore();
+user.initializeFromStorage();
+const resize = () => {
+  sidebarOpen.value = !smallScreen.matches;
 };
-
-const toggleSidebar = () => {
-  isSidebarOpen.value = !isSidebarOpen.value;
-};
-
-const checkScreenSize = () => {
-  isSidebarOpen.value = window.innerWidth > 510;
-};
-
-onMounted(() => {
-  checkScreenSize();
-  window.addEventListener('resize', checkScreenSize);
-  userStore.initializeFromStorage();
-});
-
+watch(
+  () => route.fullPath,
+  async () => {
+    if (smallScreen.matches) sidebarOpen.value = false;
+    await nextTick();
+    document.querySelector<HTMLElement>("main h1")?.focus();
+  },
+);
+watch(
+  () => user.token,
+  () => books.clear(),
+);
+onMounted(() => smallScreen.addEventListener("change", resize));
+let notificationTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => [notification.visible, notification.message, notification.timeout],
+  () => {
+    clearTimeout(notificationTimer);
+    if (notification.visible && notification.timeout > 0) {
+      notificationTimer = setTimeout(
+        () => notification.hide(),
+        notification.timeout,
+      );
+    }
+  },
+);
 onUnmounted(() => {
-  window.removeEventListener('resize', checkScreenSize);
+  smallScreen.removeEventListener("change", resize);
+  clearTimeout(notificationTimer);
 });
 </script>
 <template>
-  <div class="display" :class="{ 'login-layout': shouldHideLayout }">
-    <template v-if="!shouldHideLayout">
-      <div class="header">
-        <v-btn
-          icon="mdi-menu"
-          class="menu-button"
-          @click="toggleSidebar"
-        />
-        <Header />
-      </div>
-      <div class="main-content">
-        <div class="sidebar" :class="{ 'sidebar-closed': !isSidebarOpen }">
-          <Sidebar />
-        </div>
-        <div class="page" :class="{ 'page-expanded': !isSidebarOpen }">
-          <div class="body">
-            <router-view />
-          </div>
-        </div>
-      </div>
-    </template>
-    <template v-else>
-      <router-view />
-    </template>
-
-    <!-- グローバルスナックバー -->
-    <v-snackbar
-      v-model="notificationStore.visible"
-      :color="getSnackbarColor(notificationStore.type)"
-      :timeout="notificationStore.timeout"
-      location="top"
-    >
-      {{ notificationStore.message }}
-      <template v-slot:actions>
-        <v-btn
-          color="white"
-          variant="text"
-          @click="notificationStore.hide()"
-        >
-          閉じる
-        </v-btn>
-      </template>
-    </v-snackbar>
+  <Header
+    v-if="!standalone"
+    :sidebar-open="sidebarOpen"
+    @toggle="sidebarOpen = !sidebarOpen"
+  />
+  <div
+    class="workspace"
+    :class="{ 'sidebar-closed': !sidebarOpen, 'is-standalone': standalone }"
+  >
+    <Sidebar
+      v-if="!standalone"
+      v-show="sidebarOpen"
+      @navigate="smallScreen.matches && (sidebarOpen = false)"
+    />
+    <main class="main"><router-view /></main>
+  </div>
+  <div
+    v-if="notification.visible"
+    class="notification"
+    :class="notification.type"
+    role="alert"
+  >
+    <span>{{ notification.message }}</span
+    ><button type="button" @click="notification.hide()">閉じる</button>
   </div>
 </template>
-<style lang="scss">
-.display {
-  height: 100vh;
-  width: 100vw;
-  display: flex;
-  flex-direction: column;
-  padding: 0 !important;
-
-  &.login-layout {
-    justify-content: center;
-    align-items: center;
-    background-color:rgb(100, 100, 100);
-  }
-}
-
-.header {
-  height: 64px;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  background-color: #000000;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-.main-content {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-  position: relative;
-}
-
-.page {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 16px;
-  transition: margin-left 0.3s ease;
-  margin-left: 200px;
-
-  &.page-expanded {
-    margin-left: 0;
-  }
-}
-
-.sidebar {
-  position: absolute;
-  left: 0;
-  top: 0;
-  background-color: #ffffff;
-  height: 100%;
-  width: 200px;
-  transition: transform 0.3s ease;
-  border-right: 1px solid rgba(0, 0, 0, 0.12);
-
-  &.sidebar-closed {
-    transform: translateX(-200px);
-  }
-}
-
-.menu-button {
-  margin-right: 16px;
-}
-</style>

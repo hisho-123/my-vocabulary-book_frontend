@@ -1,17 +1,11 @@
 <template>
-  <div class="error-page">
-    <h1>{{ common.errors.forbidden.title }}</h1>
-    <p>{{ common.errors.forbidden.message }}</p>
-  <router-link to="/home">{{ common.errors.backToHome }}</router-link>
-  </div>
+  <section class="standalone" aria-labelledby="forbidden-title">
+    <div class="auth-panel">
+      <h1 id="forbidden-title" tabindex="-1">権限エラー</h1>
+      <p>許可されていないアクセスがありました。</p>
+      <router-link class="button secondary" to="/home"
+        >ホームへ戻る</router-link
+      >
+    </div>
+  </section>
 </template>
-
-<script setup lang="ts">
-import { common } from '@/term';
-</script>
-
-<style scoped>
-.error-page { padding: 2rem; text-align: center; }
-h1 { margin-bottom: 1rem; }
-p { margin-bottom: 1.5rem; }
-</style>

@@ -1,17 +1,11 @@
 <template>
-  <div class="error-page">
-    <h1>{{ common.errors.unauthorized.title }}</h1>
-    <p>{{ common.errors.unauthorized.message }}</p>
-  <router-link to="/login">{{ common.errors.backToLogin }}</router-link>
-  </div>
+  <section class="standalone" aria-labelledby="unauthorized-title">
+    <div class="auth-panel">
+      <h1 id="unauthorized-title" tabindex="-1">認証エラー</h1>
+      <p>有効な認証情報が見つかりませんでした。</p>
+      <router-link class="button primary" to="/login"
+        >ログイン画面へ戻る</router-link
+      >
+    </div>
+  </section>
 </template>
-
-<script setup lang="ts">
-import { common } from '@/term';
-</script>
-
-<style scoped>
-.error-page { padding: 2rem; text-align: center; }
-h1 { margin-bottom: 1rem; }
-p { margin-bottom: 1.5rem; }
-</style>

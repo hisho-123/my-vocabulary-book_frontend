@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import LoginPage from "@/pages/LoginPage.vue";
 import HomePage from "@/pages/HomePage.vue";
 import BookPage from "@/pages/BookPage.vue";
+import CreatePage from "@/pages/CreatePage.vue";
 import ListPage from "@/pages/ListPage.vue";
 import EditPage from "@/pages/EditPage.vue";
 import BadRequest from "@/errors/BadRequest.vue";
@@ -42,7 +43,7 @@ const routes = [
   {
     path: "/create",
     name: "Create",
-    component: ListPage,
+    component: CreatePage,
   },
   // errors
   {
