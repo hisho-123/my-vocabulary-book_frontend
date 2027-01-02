@@ -29,7 +29,9 @@ onMounted(async () => {
     <div class="page-heading">
       <div>
         <h1 id="home-title" tabindex="-1">ホーム</h1>
-        <p class="muted">自分の単語帳を開いて、単語と翻訳を確認できます。</p>
+        <p class="muted">
+          自分の単語帳や共通教材を開いて、単語と翻訳を確認できます。
+        </p>
       </div>
       <router-link class="button primary" to="/create"
         ><span aria-hidden="true">＋</span> 単語帳を作成する</router-link
@@ -54,6 +56,7 @@ onMounted(async () => {
           <div class="tile-info">
             <div>
               <strong>{{ book.bookName }}</strong
+              ><span v-if="book.isShared" class="shared-badge">共通教材</span
               ><small v-if="book.wordCount !== undefined"
                 >{{ book.wordCount }} 語</small
               >

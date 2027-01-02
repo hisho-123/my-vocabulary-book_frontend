@@ -147,9 +147,15 @@ test("E-03 [P0] 単語帳の削除を取り消せる。確定後は最後の1件
     .getByRole("button", { name: "削除", exact: true })
     .click();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByText("単語帳はまだありません。")).toBeVisible();
+  await expect(remainingBook).toHaveCount(0);
+  await expect(
+    sidebar(page).getByRole("link", { name: /基本英単語/ }),
+  ).toBeVisible();
   await page.reload();
-  await expect(page.getByText("単語帳はまだありません。")).toBeVisible();
+  await expect(remainingBook).toHaveCount(0);
+  await expect(
+    sidebar(page).getByRole("link", { name: /基本英単語/ }),
+  ).toBeVisible();
   await expect(bookLink).toHaveCount(0);
 });
 
@@ -242,8 +248,10 @@ test("E-06 [P1] 単語帳がない利用者もホームから作成へ進める"
 }) => {
   const user = await createUser(request);
   await login(page, user.userName);
-  await expect(page.getByText("単語帳はまだありません。")).toBeVisible();
-  await expect(sidebar(page).getByRole("link")).toHaveCount(1);
+  await expect(
+    sidebar(page).getByRole("link", { name: /基本英単語/ }),
+  ).toBeVisible();
+  await expect(sidebar(page).getByRole("link")).toHaveCount(2);
   await page.getByRole("link", { name: "単語帳を作成する" }).click();
   await expect(page.getByLabel("単語帳名")).toBeEditable();
 });
@@ -257,4 +265,60 @@ test("E-07 [P1] 未認証でホームを開くとエラーを表示し、ログ�
   await page.getByRole("link", { name: "ログイン画面へ戻る" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByLabel("ユーザー名")).toBeEditable();
+});
+
+test("E-08 [P0] 新規利用者が共通教材の先頭カードで練習でき、削除操作がない", async ({
+  page,
+}) => {
+  await fillCredentials(page, newUserName());
+  await page.getByRole("button", { name: "サインイン", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const first = page
+    .getByRole("region", { name: "単語帳", exact: true })
+    .getByRole("link")
+    .first();
+  await expect(first).toContainText("基本英単語");
+  await expect(first).toContainText("共通教材");
+  await expect(
+    sidebar(page).getByRole("link", { name: /基本英単語.*共通教材/ }),
+  ).toHaveCount(1);
+  await first.click();
+  await expect(page.locator(".card-word")).toHaveText("apple");
+  await expect(page.locator(".position")).toHaveText("1 / 12");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "削除", exact: true }),
+  ).toHaveCount(0);
+  await page.locator(".flashcard").click();
+  await expect(page.locator(".card-word")).toHaveText("りんご");
+  await page.getByRole("button", { name: "次へ →" }).click();
+  await expect(page.locator(".card-word")).toHaveText("water");
+});
+
+test("E-09 [P1] アカウント削除後も別の利用者が同じ共通教材を利用できる", async ({
+  page,
+  request,
+}) => {
+  const a = await createUser(request);
+  const b = await createUser(request);
+  await login(page, a.userName);
+  const first = page
+    .getByRole("region", { name: "単語帳", exact: true })
+    .getByRole("link")
+    .first();
+  const sharedLink = await first.getAttribute("href");
+  await page.getByRole("button", { name: a.userName, exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "削除", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, b.userName);
+  await expect(page.locator(".book-tile")).toHaveCount(1);
+  await expect(first).toHaveAttribute("href", sharedLink!);
+  await sidebar(page)
+    .getByRole("link", { name: /基本英単語.*共通教材/ })
+    .click();
+  await expect(page.locator(".card-word")).toHaveText("apple");
+  await page.locator(".flashcard").click();
+  await expect(page.locator(".card-word")).toHaveText("りんご");
 });

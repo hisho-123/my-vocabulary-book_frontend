@@ -274,6 +274,55 @@ test("FI-06 戻ると作成せず、再訪で下書きを破棄する", async ({
   expect(saves).toBe(0);
 });
 
+test("FI-04 個人単語帳を削除しても共通教材を一覧に維持する", async ({
+  page,
+}) => {
+  let deleted = false;
+  const shared = {
+    bookId: "99",
+    bookName: "基本英単語",
+    wordCount: 12,
+    isShared: true,
+  };
+  await setup(page, (route, path) => {
+    if (path === "/book-delete") {
+      deleted = true;
+      return route.fulfill({ status: 204 });
+    }
+    return json(
+      route,
+      path === "/book-list"
+        ? deleted
+          ? [shared]
+          : [shared, fixture[0]]
+        : path === "/book"
+          ? { ...details, isShared: false }
+          : {},
+    );
+  });
+  await page.goto("/book/1");
+  await expect(page.locator(".book-list li")).toHaveCount(2);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "削除", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "削除", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.locator(".book-list li")).toHaveCount(1);
+  await expect(
+    page
+      .getByRole("complementary")
+      .getByRole("link", { name: /基本英単語.*共通教材/ }),
+  ).toBeVisible();
+  const library = page.getByRole("region", { name: "単語帳", exact: true });
+  await expect(library.getByRole("link")).toHaveCount(1);
+  await expect(library.getByRole("link")).toContainText("基本英単語");
+  await expect(page.getByText("単語帳はまだありません。")).toHaveCount(0);
+});
+
 test("FI-04 最後の単語帳削除後に null 一覧を反映する", async ({ page }) => {
   let deleted = false;
   await setup(page, (route, path) => {

@@ -16,6 +16,8 @@ interface CreateBookResponse {
 }
 
 interface GetBookResponse {
+  userId: number | null;
+  isShared: boolean;
   bookName: string;
   words: {
     word: string;
@@ -24,6 +26,7 @@ interface GetBookResponse {
 }
 
 export interface BookListItem {
+  isShared: boolean;
   bookId: string;
   bookName: string;
   wordCount?: number;

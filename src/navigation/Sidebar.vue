@@ -35,7 +35,10 @@ onMounted(() => {
               :class="`tone-${index % 3}`"
               aria-hidden="true"
             ></span
-            >{{ book.bookName }}</router-link
+            >{{ book.bookName
+            }}<span v-if="book.isShared" class="shared-badge"
+              >共通教材</span
+            ></router-link
           >
         </li>
       </ul>

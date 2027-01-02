@@ -14,6 +14,7 @@ const translation = ref(false);
 const confirm = ref(false);
 const busy = ref(false);
 const loaded = ref(false);
+const isShared = ref(false);
 const error = ref("");
 const current = computed(() => words.value[index.value]);
 let request = 0;
@@ -33,6 +34,7 @@ watch(
     translation.value = false;
     confirm.value = false;
     loaded.value = false;
+    isShared.value = false;
     error.value = "";
     const token = localStorage.getItem("token");
     if (!token) {
@@ -43,6 +45,7 @@ watch(
       const result = await getBook(token, String(id), controller.signal);
       if (active !== request) return;
       bookName.value = result.bookName;
+      isShared.value = result.isShared === true;
       words.value = result.words ?? [];
       loaded.value = true;
     } catch (e) {
@@ -60,7 +63,8 @@ const move = (amount: number) => {
   translation.value = false;
 };
 const remove = async () => {
-  if (busy.value) return;
+  // 表示制御だけでなく操作側でも共通教材への削除送信を防ぐ。
+  if (busy.value || isShared.value) return;
   const token = localStorage.getItem("token");
   if (!token) {
     await router.push("/login");
@@ -94,7 +98,9 @@ const remove = async () => {
     <router-link class="back-link" to="/home">← ホーム</router-link>
     <div class="page-heading">
       <h1 id="book-title" tabindex="-1">{{ bookName || "単語帳" }}</h1>
+      <span v-if="loaded && isShared" class="shared-badge">共通教材</span>
       <button
+        v-if="loaded && !isShared"
         class="button danger-outline"
         type="button"
         :disabled="!loaded || busy"
